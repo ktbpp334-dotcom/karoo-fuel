@@ -2,7 +2,9 @@
 <ExtensionInfo
     displayName="@string/extension_name"
     icon="@drawable/ic_launcher_foreground"
-    id="template-id"
+    id="karoo-fuel"
     scansDevices="false">
-    <!-- DataType ... -->
+    <BonusAction actionId="drank" displayName="@string/action_drank" />
+    <BonusAction actionId="ate" displayName="@string/action_ate" />
+    <BonusAction actionId="settings" displayName="@string/action_settings" />
 </ExtensionInfo>
