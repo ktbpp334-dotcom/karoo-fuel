@@ -1,1 +1,6 @@
 
+<resources>
+    <string name="action_drank">飲んだ</string>
+    <string name="action_ate">食べた</string>
+    <string name="action_settings">補給設定</string>
+</resources>
