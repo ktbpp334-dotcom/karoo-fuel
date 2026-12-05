@@ -9,6 +9,7 @@ import io.hammerhead.karooext.models.DataType
 import io.hammerhead.karooext.models.InRideAlert
 import io.hammerhead.karooext.models.OnStreamState
 import io.hammerhead.karooext.models.RideState
+import io.hammerhead.karooext.models.StreamState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -60,16 +61,18 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.4") {
             consumerIds += karoo.addConsumer { state: RideState -> onRideState(state) }
             consumerIds += karoo.addConsumer(
                 OnStreamState.StartStreaming(DataType.Type.TEMPERATURE)
-            ) { state: OnStreamState ->
-                if (state is OnStreamState.Streaming) {
-                    tempC = state.dataPoint.singleValue
+            ) { event: OnStreamState ->
+                val st = event.state
+                if (st is StreamState.Streaming) {
+                    tempC = st.dataPoint.singleValue
                 }
             }
             consumerIds += karoo.addConsumer(
                 OnStreamState.StartStreaming(DataType.Type.POWER)
-            ) { state: OnStreamState ->
-                if (state is OnStreamState.Streaming) {
-                    onPower(state.dataPoint.singleValue)
+            ) { event: OnStreamState ->
+                val st = event.state
+                if (st is StreamState.Streaming) {
+                    onPower(st.dataPoint.singleValue)
                 }
             }
         }
