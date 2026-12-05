@@ -34,8 +34,9 @@ android {
     }
 }
 
-dependencies {
-    implementation(libs.hammerhead.karoo.ext)
+dependencies {    
+implementation("io.hammerhead:karoo-ext:1.1.9")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation(libs.androidx.core.ktx)
     implementation(libs.bundles.androidx.lifeycle)
     implementation(libs.androidx.activity.compose)
