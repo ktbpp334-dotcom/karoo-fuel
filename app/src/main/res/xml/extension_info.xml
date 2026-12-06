@@ -4,7 +4,4 @@
     icon="@drawable/ic_launcher_foreground"
     id="karoo-fuel"
     scansDevices="false">
-    <BonusAction actionId="drank" displayName="@string/action_drank" />
-    <BonusAction actionId="ate" displayName="@string/action_ate" />
-    <BonusAction actionId="settings" displayName="@string/action_settings" />
 </ExtensionInfo>
