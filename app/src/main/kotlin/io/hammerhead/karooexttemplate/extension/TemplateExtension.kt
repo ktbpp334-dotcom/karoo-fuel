@@ -1,15 +1,14 @@
 package io.hammerhead.karooexttemplate.extension
 
-import android.content.Intent
-import io.hammerhead.karooexttemplate.FuelSettings
-import io.hammerhead.karooexttemplate.MainActivity
 import io.hammerhead.karooext.KarooSystemService
 import io.hammerhead.karooext.extension.KarooExtension
 import io.hammerhead.karooext.models.DataType
 import io.hammerhead.karooext.models.InRideAlert
 import io.hammerhead.karooext.models.OnStreamState
+import io.hammerhead.karooext.models.PlayBeepPattern
 import io.hammerhead.karooext.models.RideState
 import io.hammerhead.karooext.models.StreamState
+import io.hammerhead.karooexttemplate.FuelSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -20,16 +19,15 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
- * 補水: 気温に応じて量と間隔を変える（時間ベース）。
- * 補給: パワーを積算した仕事量(kJ)ベースで通知する（パワーなしなら時間ベース）。
- * 記録: 「飲んだ」「食べた」ボタン（BonusAction）で記録し、タイマーをリセットする。
- * 設定: 間隔や量は MainActivity（設定画面）で変更でき、毎回読み直すのですぐ反映される。
+ * Drink: amount and interval depend on the temperature (time based).
+ * Fuel:  based on accumulated work (kJ) from the power meter; falls back to time based without power.
+ * Each alert shows a message on the ride screen and plays a beep (different patterns for drink / fuel).
+ * Settings live in MainActivity and are re-read on every check.
  *
- * テンプレートのマニフェストが ".extension.TemplateExtension" を参照しているので、
- * クラス名は TemplateExtension のままにする。
- * KarooExtension の第1引数は extension_info.xml の id と一致させること。
+ * The template manifest refers to ".extension.TemplateExtension", so the class name stays TemplateExtension.
+ * The first constructor argument must match the id in extension_info.xml.
  */
-class TemplateExtension : KarooExtension("karoo-fuel", "0.4") {
+class TemplateExtension : KarooExtension("karoo-fuel", "0.5") {
 
     private lateinit var karoo: KarooSystemService
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -46,12 +44,6 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.4") {
     private var lastDrinkSec = 0L
     private var lastEatSec = FIRST_EAT_OFFSET_SEC
     private var lastEatKj = FIRST_EAT_OFFSET_KJ
-
-    // 記録の累計（このライド中）
-    private var drinkLogs = 0
-    private var eatLogs = 0
-    private var totalDrinkMl = 0
-    private var totalCarbG = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -84,44 +76,6 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.4") {
         }
     }
 
-    /** ボタン（BonusAction）が押されたときにKarooから呼ばれる */
-    override fun onBonusAction(actionId: String) {
-        when (actionId) {
-            ACTION_DRANK -> recordDrink()
-            ACTION_ATE -> recordEat()
-            ACTION_SETTINGS -> startActivity(
-                Intent(this, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-            else -> Unit // 未知のIDは無視
-        }
-    }
-
-    @Synchronized
-    private fun recordDrink() {
-        val s = FuelSettings.load(applicationContext)
-        lastDrinkSec = rideSec
-        drinkLogs += 1
-        totalDrinkMl += s.drinkPerLogMl
-        alert(
-            "drink-log", "飲んだ（${drinkLogs}回目）",
-            "累計 約${totalDrinkMl}ml", android.R.color.holo_blue_dark, 3000L
-        )
-    }
-
-    @Synchronized
-    private fun recordEat() {
-        val s = FuelSettings.load(applicationContext)
-        lastEatSec = rideSec
-        lastEatKj = workKj
-        eatLogs += 1
-        totalCarbG += s.carbPerAlertG
-        alert(
-            "eat-log", "食べた（${eatLogs}回目）",
-            "累計 炭水化物 約${totalCarbG}g", android.R.color.holo_orange_dark, 3000L
-        )
-    }
-
     @Synchronized
     private fun onRideState(state: RideState) {
         when (state) {
@@ -134,15 +88,11 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.4") {
                 lastEatSec = FIRST_EAT_OFFSET_SEC
                 workKj = 0.0
                 lastEatKj = FIRST_EAT_OFFSET_KJ
-                drinkLogs = 0
-                eatLogs = 0
-                totalDrinkMl = 0
-                totalCarbG = 0
             }
         }
     }
 
-    /** パワー(W)を時間で積分して仕事量(kJ)を積算する。W × ms / 1,000,000 = kJ */
+    /** Integrates power (W) over time into work (kJ): W x ms / 1,000,000 = kJ */
     @Synchronized
     private fun onPower(watts: Double?) {
         val now = System.currentTimeMillis()
@@ -162,17 +112,20 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.4") {
 
     private fun check() {
         val s = FuelSettings.load(applicationContext)
-        val t = tempC ?: 20.0
+        val known = tempC
+        val t = known ?: 20.0
 
-        // 補水: 気温が高いほど量を増やし、間隔を短くする
+        // Drink: more water and shorter intervals when it is hot
         val (mlPerHour, drinkIntervalMin) = s.drinkFor(t)
         if (rideSec - lastDrinkSec >= drinkIntervalMin * 60) {
             lastDrinkSec = rideSec
             val ml = mlPerHour * drinkIntervalMin / 60
-            alert("drink", "水を飲む", "約${ml}ml（${t.toInt()}℃）", android.R.color.holo_blue_dark)
+            val detail = if (known != null) "About $ml ml (${known.roundToInt()}°C)" else "About $ml ml"
+            alert("drink", "Drink", detail, android.R.color.holo_blue_dark)
+            beep(s, DRINK_BEEP)
         }
 
-        // 補給: kJベース（パワーなしなら時間ベース）。高出力でも最短間隔で頭打ちにする
+        // Fuel: based on kJ (time based when no power meter), capped by a minimum gap
         val gapSec = rideSec - lastEatSec
         val eatDue = if (powerSeen) {
             workKj - lastEatKj >= s.eatIntervalKj && gapSec >= s.minEatGapMin * 60
@@ -180,37 +133,34 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.4") {
             gapSec >= FALLBACK_EAT_INTERVAL_MIN * 60
         }
         if (eatDue) {
-            // 通知を出した時点でタイマーを進める（無視しても連打しない）。
-            // 「食べた」を記録すると、実際に食べたタイミングで改めてリセットされる。
             lastEatSec = rideSec
             lastEatKj = workKj
             val detail = if (powerSeen) {
-                "炭水化物 約${s.carbPerAlertG}g（累計${workKj.roundToInt()}kJ）"
+                "About ${s.carbPerAlertG} g carbs (${workKj.roundToInt()} kJ so far)"
             } else {
-                "炭水化物 約${s.carbPerAlertG}g"
+                "About ${s.carbPerAlertG} g carbs"
             }
-            alert("eat", "補給する", detail, android.R.color.holo_orange_dark)
+            alert("eat", "Eat", detail, android.R.color.holo_orange_dark)
+            beep(s, EAT_BEEP)
         }
     }
 
-    private fun alert(
-        id: String,
-        title: String,
-        detail: String,
-        bgColor: Int,
-        dismissMs: Long = 8000L,
-    ) {
+    private fun alert(id: String, title: String, detail: String, bgColor: Int) {
         karoo.dispatch(
             InRideAlert(
                 id = id,
                 icon = android.R.drawable.ic_dialog_info,
                 title = title,
                 detail = detail,
-                autoDismissMs = dismissMs,
+                autoDismissMs = 8000L,
                 backgroundColor = bgColor,
                 textColor = android.R.color.white,
             )
         )
+    }
+
+    private fun beep(s: FuelSettings, tones: List<PlayBeepPattern.Tone>) {
+        if (s.soundOn) karoo.dispatch(PlayBeepPattern(tones))
     }
 
     override fun onDestroy() {
@@ -222,18 +172,28 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.4") {
     }
 
     private companion object {
-        const val ACTION_DRANK = "drank"
-        const val ACTION_ATE = "ate"
-        const val ACTION_SETTINGS = "settings"
-
         const val TICK_SEC = 5L
         const val MAX_GAP_MS = 5000L
 
-        // 最初の補給通知は「設定した間隔 + 100kJ」で出す（序盤は少し遅らせる）
+        // The first fuel alert comes at (configured interval + 100 kJ), so the start of the ride is a bit calmer
         const val FIRST_EAT_OFFSET_KJ = 100.0
         const val FIRST_EAT_OFFSET_SEC = 5L * 60
 
-        // パワーが取れない場合のフォールバック
+        // Used when no power meter is connected
         const val FALLBACK_EAT_INTERVAL_MIN = 25L
+
+        // Drink: two short beeps. Fuel: three rising beeps. (frequency in Hz, null = silence)
+        val DRINK_BEEP = listOf(
+            PlayBeepPattern.Tone(2700, 200),
+            PlayBeepPattern.Tone(null, 120),
+            PlayBeepPattern.Tone(2700, 200),
+        )
+        val EAT_BEEP = listOf(
+            PlayBeepPattern.Tone(2200, 150),
+            PlayBeepPattern.Tone(null, 100),
+            PlayBeepPattern.Tone(2700, 150),
+            PlayBeepPattern.Tone(null, 100),
+            PlayBeepPattern.Tone(3200, 250),
+        )
     }
 }
