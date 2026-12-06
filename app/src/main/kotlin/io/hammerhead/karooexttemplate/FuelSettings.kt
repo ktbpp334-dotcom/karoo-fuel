@@ -48,9 +48,9 @@ data class FuelSettings(
             Field("warm_int", "Drink interval at 20–30°C (min)", 15, 5, 60),
             Field("hot_ml", "Water at 30°C and above (ml/h)", 800, 100, 1500),
             Field("hot_int", "Drink interval at 30°C and above (min)", 10, 5, 60),
-            Field("eat_kj", "Fuel interval (kJ)", 250, 50, 1000),
+            Field("eat_kj", "Fuel interval (kJ)", 250, 10, 1000),
             Field("carb_pct", "Carbs share of energy burned (%)", 35, 10, 80),
-            Field("min_eat_gap", "Minimum time between fuel alerts (min)", 15, 5, 60),
+            Field("min_eat_gap", "Minimum time between fuel alerts (min)", 15, 1, 60),
             Field("sound", "Alert sound (1 = on, 0 = off)", 1, 0, 1),
         )
 
