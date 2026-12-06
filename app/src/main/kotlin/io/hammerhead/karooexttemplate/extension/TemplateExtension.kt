@@ -1,6 +1,7 @@
 package io.hammerhead.karooexttemplate.extension
 
 import io.hammerhead.karooext.KarooSystemService
+import io.hammerhead.karooext.extension.DataTypeImpl
 import io.hammerhead.karooext.extension.KarooExtension
 import io.hammerhead.karooext.models.DataType
 import io.hammerhead.karooext.models.InRideAlert
@@ -8,6 +9,7 @@ import io.hammerhead.karooext.models.OnStreamState
 import io.hammerhead.karooext.models.PlayBeepPattern
 import io.hammerhead.karooext.models.RideState
 import io.hammerhead.karooext.models.StreamState
+import io.hammerhead.karooext.models.UserProfile
 import io.hammerhead.karooexttemplate.FuelSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,10 +18,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Drink: amount and interval depend on the temperature (time based).
+ * Drink: the water you should have by now is added up continuously (temperature x effort).
+ *        Alerts come at a temperature-based interval and show the amount for that interval.
+ *        The running total is also available as the ride-screen data field "Drink target".
  * Fuel:  based on accumulated work (kJ) from the power meter; falls back to time based without power.
  * Each alert shows a message on the ride screen and plays a beep (different patterns for drink / fuel).
  * Settings live in MainActivity and are re-read on every check.
@@ -27,7 +32,10 @@ import kotlin.math.roundToInt
  * The template manifest refers to ".extension.TemplateExtension", so the class name stays TemplateExtension.
  * The first constructor argument must match the id in extension_info.xml.
  */
-class TemplateExtension : KarooExtension("karoo-fuel", "0.5") {
+class TemplateExtension : KarooExtension("karoo-fuel", "0.6") {
+
+    /** Data fields offered by this extension (declared in extension_info.xml). */
+    override val types: List<DataTypeImpl> by lazy { listOf(DrinkTargetDataType(extension)) }
 
     private lateinit var karoo: KarooSystemService
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -37,11 +45,16 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.5") {
     @Volatile private var tempC: Double? = null
     @Volatile private var recording = false
     @Volatile private var powerSeen = false
+    @Volatile private var latestPowerW = 0.0
+    @Volatile private var ftpW = 0
     @Volatile private var workKj = 0.0
     private var lastPowerMs = 0L
 
     private var rideSec = 0L
     private var lastDrinkSec = 0L
+    private var targetAtLastDrinkMl = 0.0
+    private var emaPowerW = 0.0
+    private var emaSeeded = false
     private var lastEatSec = 0L
     private var lastEatKj = 0.0
 
@@ -51,6 +64,7 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.5") {
         karoo.connect { connected ->
             if (!connected) return@connect
             consumerIds += karoo.addConsumer { state: RideState -> onRideState(state) }
+            consumerIds += karoo.addConsumer { profile: UserProfile -> ftpW = profile.ftp }
             consumerIds += karoo.addConsumer(
                 OnStreamState.StartStreaming(DataType.Type.TEMPERATURE)
             ) { event: OnStreamState ->
@@ -85,6 +99,10 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.5") {
                 recording = false
                 rideSec = 0
                 lastDrinkSec = 0
+                targetAtLastDrinkMl = 0.0
+                FuelState.targetMl = 0.0
+                emaPowerW = 0.0
+                emaSeeded = false
                 lastEatSec = 0
                 workKj = 0.0
                 lastEatKj = 0.0
@@ -100,6 +118,7 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.5") {
         lastPowerMs = now
         if (watts == null) return
         powerSeen = true
+        latestPowerW = watts
         if (recording) workKj += watts * dtMs / 1_000_000.0
     }
 
@@ -107,7 +126,29 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.5") {
     private fun tick() {
         if (!recording) return
         rideSec += TICK_SEC
+        updateSmoothedPower()
         check()
+    }
+
+    /** Smooths power over about 5 minutes so short surges and coasting do not swing the water amount. */
+    private fun updateSmoothedPower() {
+        if (!powerSeen) return
+        if (!emaSeeded) {
+            emaPowerW = latestPowerW
+            emaSeeded = true
+        } else {
+            emaPowerW += (latestPowerW - emaPowerW) * TICK_SEC / EMA_TAU_SEC
+        }
+    }
+
+    /** Water multiplier from effort: 1.0 at about 65% of reference power, limited to 0.6–1.5. */
+    private fun intensityFactor(s: FuelSettings): Double {
+        val ref = when {
+            s.refPowerW > 0 -> s.refPowerW.toDouble()
+            ftpW > 0 -> ftpW.toDouble()
+            else -> DEFAULT_REF_POWER_W
+        }
+        return (emaPowerW / (REF_INTENSITY * ref)).coerceIn(FACTOR_MIN, FACTOR_MAX)
     }
 
     private fun check() {
@@ -115,11 +156,16 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.5") {
         val known = tempC
         val t = known ?: 20.0
 
-        // Drink: more water and shorter intervals when it is hot
+        // Drink: add up the water you should have by now (temperature x effort)
         val (mlPerHour, drinkIntervalMin) = s.drinkFor(t)
+        val factor = if (s.intensityCorrection && powerSeen) intensityFactor(s) else 1.0
+        FuelState.targetMl += mlPerHour * factor * TICK_SEC / 3600.0
+
+        // Alert at the temperature-based interval, showing the amount for that interval
         if (rideSec - lastDrinkSec >= drinkIntervalMin * 60) {
             lastDrinkSec = rideSec
-            val ml = mlPerHour * drinkIntervalMin / 60
+            val ml = max(10, ((FuelState.targetMl - targetAtLastDrinkMl) / 10.0).roundToInt() * 10)
+            targetAtLastDrinkMl = FuelState.targetMl
             val detail = if (known != null) "About $ml ml (${known.roundToInt()}°C)" else "About $ml ml"
             alert("drink", "Drink", detail, android.R.color.holo_blue_dark)
             beep(s, DRINK_BEEP)
@@ -174,6 +220,13 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.5") {
     private companion object {
         const val TICK_SEC = 5L
         const val MAX_GAP_MS = 5000L
+
+        // Effort correction
+        const val REF_INTENSITY = 0.65          // fraction of reference power that counts as "normal" (factor 1.0)
+        const val DEFAULT_REF_POWER_W = 200.0   // used when neither a setting nor a Karoo FTP is available
+        const val FACTOR_MIN = 0.6
+        const val FACTOR_MAX = 1.5
+        const val EMA_TAU_SEC = 300.0           // smoothing time constant for power
 
         // Used when no power meter is connected (first alert after this many minutes)
         const val FALLBACK_EAT_INTERVAL_MIN = 25L
