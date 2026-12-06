@@ -42,8 +42,8 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.5") {
 
     private var rideSec = 0L
     private var lastDrinkSec = 0L
-    private var lastEatSec = FIRST_EAT_OFFSET_SEC
-    private var lastEatKj = FIRST_EAT_OFFSET_KJ
+    private var lastEatSec = 0L
+    private var lastEatKj = 0.0
 
     override fun onCreate() {
         super.onCreate()
@@ -85,9 +85,9 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.5") {
                 recording = false
                 rideSec = 0
                 lastDrinkSec = 0
-                lastEatSec = FIRST_EAT_OFFSET_SEC
+                lastEatSec = 0
                 workKj = 0.0
-                lastEatKj = FIRST_EAT_OFFSET_KJ
+                lastEatKj = 0.0
             }
         }
     }
@@ -175,11 +175,7 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.5") {
         const val TICK_SEC = 5L
         const val MAX_GAP_MS = 5000L
 
-        // The first fuel alert comes at (configured interval + 100 kJ), so the start of the ride is a bit calmer
-        const val FIRST_EAT_OFFSET_KJ = 100.0
-        const val FIRST_EAT_OFFSET_SEC = 5L * 60
-
-        // Used when no power meter is connected
+        // Used when no power meter is connected (first alert after this many minutes)
         const val FALLBACK_EAT_INTERVAL_MIN = 25L
 
         // Drink: two short beeps. Fuel: three rising beeps. (frequency in Hz, null = silence)
