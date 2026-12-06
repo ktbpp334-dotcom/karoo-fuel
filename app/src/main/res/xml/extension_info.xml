@@ -4,4 +4,10 @@
     icon="@drawable/ic_launcher_foreground"
     id="karoo-fuel"
     scansDevices="false">
+    <DataType
+        typeId="drink-target"
+        displayName="@string/dt_drink_target_name"
+        description="@string/dt_drink_target_desc"
+        graphical="false"
+        icon="@drawable/ic_launcher_foreground" />
 </ExtensionInfo>
