@@ -1,6 +1,4 @@
-
 <resources>
-    <string name="action_drank">飲んだ</string>
-    <string name="action_ate">食べた</string>
-    <string name="action_settings">補給設定</string>
+    <string name="dt_drink_target_name">Drink target</string>
+    <string name="dt_drink_target_desc">Recommended water so far this ride (ml)</string>
 </resources>
