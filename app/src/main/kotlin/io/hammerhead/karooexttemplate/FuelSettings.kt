@@ -12,6 +12,8 @@ data class FuelSettings(
     val warmIntervalMin: Int,
     val hotMlPerHour: Int,    // 30°C and above
     val hotIntervalMin: Int,
+    val intensity: Int,       // 1 = scale water by effort (power), 0 = temperature only
+    val refPowerW: Int,       // reference power in W (0 = use the FTP from the Karoo profile)
     val eatIntervalKj: Int,   // work (kJ) between fuel alerts
     val carbRatioPct: Int,    // share of energy burned to replace with carbs (%)
     val minEatGapMin: Int,    // minimum time between fuel alerts
@@ -22,6 +24,7 @@ data class FuelSettings(
         get() = (eatIntervalKj * carbRatioPct / 100.0 / 4.0).roundToInt()
 
     val soundOn: Boolean get() = sound == 1
+    val intensityCorrection: Boolean get() = intensity == 1
 
     /** Returns (ml per hour, alert interval in minutes) for the given temperature. */
     fun drinkFor(tempC: Double): Pair<Int, Int> = when {
@@ -48,6 +51,8 @@ data class FuelSettings(
             Field("warm_int", "Drink interval at 20–30°C (min)", 15, 5, 60),
             Field("hot_ml", "Water at 30°C and above (ml/h)", 800, 100, 1500),
             Field("hot_int", "Drink interval at 30°C and above (min)", 10, 5, 60),
+            Field("intensity", "Adjust water for effort (1 = on, 0 = off)", 1, 0, 1),
+            Field("ref_power", "Reference power in W (0 = Karoo FTP)", 0, 0, 500),
             Field("eat_kj", "Fuel interval (kJ)", 250, 10, 1000),
             Field("carb_pct", "Carbs share of energy burned (%)", 35, 10, 80),
             Field("min_eat_gap", "Minimum time between fuel alerts (min)", 15, 1, 60),
@@ -69,6 +74,8 @@ data class FuelSettings(
                 warmIntervalMin = m.getValue("warm_int"),
                 hotMlPerHour = m.getValue("hot_ml"),
                 hotIntervalMin = m.getValue("hot_int"),
+                intensity = m.getValue("intensity"),
+                refPowerW = m.getValue("ref_power"),
                 eatIntervalKj = m.getValue("eat_kj"),
                 carbRatioPct = m.getValue("carb_pct"),
                 minEatGapMin = m.getValue("min_eat_gap"),
