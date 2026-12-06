@@ -6,7 +6,9 @@ Alerts are based on temperature and how hard you are riding (power).
 日本語の説明は [下](#日本語) にあります。
 
 > Unofficial. Not affiliated with Hammerhead or SRAM. Built on Hammerhead's [karoo-ext](https://github.com/hammerheadnav/karoo-ext) library and template.
+## Screenshot
 
+<img src="docs/images/eat-alert-side-by-side.png" alt="Fuel alert on the Karoo ride screen" width="480">
 ## What it does
 
 - **Drink alerts** – a message and two short beeps at an interval that depends on temperature. The amount shown is what you should drink for that interval, scaled by how hard you have been riding.
