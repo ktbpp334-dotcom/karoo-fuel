@@ -12,8 +12,8 @@ import android.widget.TextView
 import android.widget.Toast
 
 /**
- * 設定画面（アプリのアイコンから開く画面）。追加ライブラリなしで、コードだけでレイアウトを組んでいる。
- * テンプレートのマニフェストが ".MainActivity" を参照しているので、クラス名は MainActivity のままにする。
+ * Settings screen (opened from the app icon). Built in code, so no extra libraries are needed.
+ * The template manifest refers to ".MainActivity", so the class name stays MainActivity.
  */
 class MainActivity : Activity() {
 
@@ -30,9 +30,19 @@ class MainActivity : Activity() {
             setPadding(pad, pad, pad, pad)
         }
 
+        root.addView(TextView(this).apply {
+            text = "Karoo Fuel settings"
+            textSize = 20f
+        })
+        root.addView(TextView(this).apply {
+            text = "Drink alerts follow the temperature. Fuel alerts follow the work you have done (kJ)."
+            textSize = 13f
+            setPadding(0, 0, 0, pad / 2)
+        })
+
         FuelSettings.FIELDS.forEach { f ->
             root.addView(TextView(this).apply {
-                text = "${f.label}　${f.min}〜${f.max}"
+                text = "${f.label}  [${f.min}–${f.max}]"
                 textSize = 14f
             })
             val edit = EditText(this).apply {
@@ -44,11 +54,11 @@ class MainActivity : Activity() {
         }
 
         root.addView(Button(this).apply {
-            text = "保存"
+            text = "Save"
             setOnClickListener { save() }
         })
         root.addView(Button(this).apply {
-            text = "初期値に戻す"
+            text = "Reset to defaults"
             setOnClickListener { resetToDefaults() }
         })
 
@@ -62,7 +72,7 @@ class MainActivity : Activity() {
             editor.putInt(f.key, v.coerceIn(f.min, f.max))
         }
         editor.apply()
-        Toast.makeText(this, "保存しました", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show()
         finish()
     }
 
