@@ -4,24 +4,26 @@ import android.content.Context
 import android.content.SharedPreferences
 import kotlin.math.roundToInt
 
-/** 補給・補水の設定値。SharedPreferencesに保存し、拡張側は毎回読み直すので変更はすぐ反映される。 */
+/** Fuel / hydration settings. Stored in SharedPreferences and re-read on every check, so changes apply immediately. */
 data class FuelSettings(
-    val coolMlPerHour: Int,   // 20℃未満
+    val coolMlPerHour: Int,   // below 20°C
     val coolIntervalMin: Int,
-    val warmMlPerHour: Int,   // 20〜30℃
+    val warmMlPerHour: Int,   // 20–30°C
     val warmIntervalMin: Int,
-    val hotMlPerHour: Int,    // 30℃以上
+    val hotMlPerHour: Int,    // 30°C and above
     val hotIntervalMin: Int,
-    val drinkPerLogMl: Int,   // 「飲んだ」1回あたり
-    val eatIntervalKj: Int,   // 補給通知のkJ間隔
-    val carbRatioPct: Int,    // 消費カロリーのうち炭水化物で補う割合(%)
-    val minEatGapMin: Int,    // 補給通知の最短間隔
+    val eatIntervalKj: Int,   // work (kJ) between fuel alerts
+    val carbRatioPct: Int,    // share of energy burned to replace with carbs (%)
+    val minEatGapMin: Int,    // minimum time between fuel alerts
+    val sound: Int,           // 1 = beep on alerts, 0 = silent
 ) {
-    /** 補給1回あたりの炭水化物(g)。kJ≒kcal、炭水化物は4kcal/g */
+    /** Carbs per fuel alert (g). kJ of work is about the same as kcal burned; carbs are 4 kcal/g. */
     val carbPerAlertG: Int
         get() = (eatIntervalKj * carbRatioPct / 100.0 / 4.0).roundToInt()
 
-    /** 気温から (ml/時, 通知間隔[分]) を返す */
+    val soundOn: Boolean get() = sound == 1
+
+    /** Returns (ml per hour, alert interval in minutes) for the given temperature. */
     fun drinkFor(tempC: Double): Pair<Int, Int> = when {
         tempC >= 30 -> hotMlPerHour to hotIntervalMin
         tempC >= 20 -> warmMlPerHour to warmIntervalMin
@@ -40,16 +42,16 @@ data class FuelSettings(
         private const val PREFS = "fuel_settings"
 
         val FIELDS = listOf(
-            Field("cool_ml", "補水量 20℃未満（ml/時）", 400, 100, 1500),
-            Field("cool_int", "補水の間隔 20℃未満（分）", 20, 5, 60),
-            Field("warm_ml", "補水量 20〜30℃（ml/時）", 600, 100, 1500),
-            Field("warm_int", "補水の間隔 20〜30℃（分）", 15, 5, 60),
-            Field("hot_ml", "補水量 30℃以上（ml/時）", 800, 100, 1500),
-            Field("hot_int", "補水の間隔 30℃以上（分）", 10, 5, 60),
-            Field("drink_log_ml", "「飲んだ」1回あたり（ml）", 150, 20, 1000),
-            Field("eat_kj", "補給の間隔（kJ）", 250, 50, 1000),
-            Field("carb_pct", "炭水化物で補う割合（%）", 35, 10, 80),
-            Field("min_eat_gap", "補給の最短間隔（分）", 15, 5, 60),
+            Field("cool_ml", "Water below 20°C (ml/h)", 400, 100, 1500),
+            Field("cool_int", "Drink interval below 20°C (min)", 20, 5, 60),
+            Field("warm_ml", "Water at 20–30°C (ml/h)", 600, 100, 1500),
+            Field("warm_int", "Drink interval at 20–30°C (min)", 15, 5, 60),
+            Field("hot_ml", "Water at 30°C and above (ml/h)", 800, 100, 1500),
+            Field("hot_int", "Drink interval at 30°C and above (min)", 10, 5, 60),
+            Field("eat_kj", "Fuel interval (kJ)", 250, 50, 1000),
+            Field("carb_pct", "Carbs share of energy burned (%)", 35, 10, 80),
+            Field("min_eat_gap", "Minimum time between fuel alerts (min)", 15, 5, 60),
+            Field("sound", "Alert sound (1 = on, 0 = off)", 1, 0, 1),
         )
 
         fun prefs(context: Context): SharedPreferences =
@@ -67,12 +69,11 @@ data class FuelSettings(
                 warmIntervalMin = m.getValue("warm_int"),
                 hotMlPerHour = m.getValue("hot_ml"),
                 hotIntervalMin = m.getValue("hot_int"),
-                drinkPerLogMl = m.getValue("drink_log_ml"),
                 eatIntervalKj = m.getValue("eat_kj"),
                 carbRatioPct = m.getValue("carb_pct"),
                 minEatGapMin = m.getValue("min_eat_gap"),
+                sound = m.getValue("sound"),
             )
         }
     }
 }
-
