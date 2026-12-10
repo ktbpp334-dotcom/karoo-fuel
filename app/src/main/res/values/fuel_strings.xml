@@ -1,4 +1,10 @@
 <resources>
     <string name="dt_drink_target_name">Drink target</string>
     <string name="dt_drink_target_desc">Recommended water so far this ride (ml)</string>
+    <string name="dt_wbal_name">Short stamina</string>
+    <string name="dt_wbal_desc">W-prime balance: energy left above your threshold power (%)</string>
+    <string name="dt_tank_name">Fuel tank</string>
+    <string name="dt_tank_desc">Estimated carbs left in your body (%)</string>
+    <string name="dt_tte_name">Fuel time left</string>
+    <string name="dt_tte_desc">Minutes until the fuel tank is empty at the current effort</string>
 </resources>
