@@ -13,26 +13,39 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** State shared between the extension (which computes it) and the data field (which shows it). */
+/** Values shared between the extension (which computes them) and the data fields (which show them). */
 object FuelState {
     /** Water (ml) you should have had so far this ride. */
     @Volatile var targetMl: Double = 0.0
+
+    /** Short-term stamina: W' balance (0-100%). */
+    @Volatile var wbalPct: Double = 100.0
+
+    /** Long-term stamina: estimated carbs left in the body (0-100%). */
+    @Volatile var tankPct: Double = 100.0
+
+    /** Minutes until the fuel tank is empty at the current effort (0 when unknown, 999 = more than that). */
+    @Volatile var minutesToEmpty: Double = 0.0
 }
 
 /**
- * Ride-screen data field "Drink target": the recommended water intake so far this ride, in ml.
- * It must be declared in extension_info.xml with the same typeId.
+ * A ride-screen data field that shows one number from [FuelState].
+ * Each field must be declared in extension_info.xml with the same typeId.
  */
-class DrinkTargetDataType(extension: String) : DataTypeImpl(extension, TYPE_ID) {
+class FuelValueDataType(
+    extension: String,
+    typeId: String,
+    private val value: () -> Double,
+) : DataTypeImpl(extension, typeId) {
 
     override fun startStream(emitter: Emitter<StreamState>) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val job = scope.launch {
             while (isActive) {
-                val ml = FuelState.targetMl.roundToInt().toDouble()
+                val v = value().roundToInt().toDouble()
                 emitter.onNext(
                     StreamState.Streaming(
-                        DataPoint(dataTypeId, mapOf(DataType.Field.SINGLE to ml))
+                        DataPoint(dataTypeId, mapOf(DataType.Field.SINGLE to v))
                     )
                 )
                 delay(2000)
@@ -42,6 +55,9 @@ class DrinkTargetDataType(extension: String) : DataTypeImpl(extension, TYPE_ID) 
     }
 
     companion object {
-        const val TYPE_ID = "drink-target"
+        const val DRINK_TARGET = "drink-target"
+        const val WBAL = "wbal"
+        const val FUEL_TANK = "fuel-tank"
+        const val TANK_TIME = "tank-time"
     }
 }
