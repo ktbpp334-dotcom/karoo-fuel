@@ -15,6 +15,7 @@ Everything is based on temperature, your power and how hard you have been riding
 
 - **Drink alerts** – a message and two short beeps at an interval that depends on temperature. The amount shown is what you should drink for that interval, scaled by how hard you have been riding.
 - **Fuel alerts** – a message and three rising beeps every N kJ of work (default 250 kJ). Work in kJ is roughly the same as kcal burned, so the carbs shown are about 35% of that energy.
+- **Sports drink support** – if your bottle has carbs in it (for example a Maurten drink mix), set the carbs per 500 ml in the settings. Drink alerts then show the carbs you get from that amount, and fuel alerts only ask for the rest.
 - **Stamina data fields** – an estimate of your short-term and long-term reserves, a bit like Garmin's real-time stamina (but not the same formula).
 - **Settings screen** – change every interval and amount, or turn the sound off.
 
@@ -62,6 +63,8 @@ The water you should have by now is added up every few seconds. It is multiplied
 
 An alert comes when the work since the last alert reaches the fuel interval, and at least the minimum time has passed. Carbs per alert = interval (kJ) × 35% ÷ 4 kcal per gram. With the defaults that is about 22 g.
 
+If your drink contains carbs, each drink alert adds ml × (carbs per 500 ml) ÷ 500 grams to a running total. A fuel alert subtracts that total from its carbs amount and shows only the rest. If the drink covered (nearly) all of it, the fuel alert is skipped, and any surplus carries over to the next one. For reference, Maurten Drink Mix 160 is listed at about 40 g of carbs per 500 ml and Drink Mix 320 at about 80 g per 500 ml; check the label of your own product. A lot of a strong mix can add up to more carbs per hour than the gut absorbs well (60–90 g per hour is often quoted), so lower the amount or use a weaker mix if needed.
+
 **Stamina**
 
 Two numbers are calculated once per second while you ride:
@@ -86,6 +89,7 @@ These are general rules of thumb, not medical or nutrition advice. Sweat rate, g
 | Carbs stored in the body | 500 g |
 | Fuel tank at the start of a ride | 100% |
 | Count fuel alerts as eaten | on |
+| Carbs in your drink (g per 500 ml, 0 = water) | 0 |
 | Alert sound | on |
 
 ## Build
@@ -112,6 +116,7 @@ Hammerhead **Karoo 3** 用の拡張機能です。ライド中に、**水分補�
 
 - **補水の通知**: 気温に応じた間隔で、メッセージと短いビープ2回でお知らせします。表示される量は、その間隔で飲む目安で、運動強度に合わせて増減します。
 - **補給の通知**: 仕事量が一定のkJ（初期値250kJ）に達するたびに、メッセージと音程が上がるビープ3回でお知らせします。kJは消費カロリー(kcal)とほぼ同じ値なので、表示される炭水化物は、その約35%分です。
+- **スポーツドリンクへの対応**: ボトルに炭水化物が入っている場合（たとえばMaurtenのドリンクミックス）は、設定で500mlあたりの炭水化物の量を入れます。補水の通知には、その量から摂れる炭水化物が表示され、補給の通知は、足りない分だけを知らせます。
 - **スタミナのデータフィールド**: 短期と長期の余力の推定です。Garminのリアルタイムスタミナに近い考え方ですが、計算式は別物です。
 - **設定画面**: 間隔や量をすべて変更できます。音のオン・オフもできます。
 
@@ -148,6 +153,8 @@ Hammerhead **Karoo 3** 用の拡張機能です。ライド中に、**水分補�
 **補水**: 気温ごとに、1時間あたりの水分量と通知の間隔が決まっています（上の表を参照）。「ここまでに飲むべき量」を数秒ごとに足し上げ、運動強度の係数をかけます。係数は、約5分でならしたパワーを、しきい値パワーの65%で割った値で、0.6〜1.5の範囲です。しきい値パワーは、設定した値か、KarooのプロフィールのFTPです（どちらもなければ200W）。
 
 **補給**: 前回の通知からの仕事量が、設定したkJの間隔に達し、かつ最短間隔以上の時間が経つと通知します。炭水化物の量は、「間隔(kJ) × 35% ÷ 4kcal/g」で計算します。初期値では約22gです。
+
+ドリンクに炭水化物が入っている場合は、補水の通知のたびに、「飲む量(ml) × 500mlあたりの炭水化物(g) ÷ 500」を、合計に足していきます。補給の通知では、その合計を差し引いて、残りだけを表示します。ドリンクでほぼ足りているときは、補給の通知を出さず、余った分は次回に持ち越します。参考までに、Maurten Drink Mix 160は500mlあたり約40g、Drink Mix 320は約80gと案内されています。お使いの製品のラベルで確認してください。濃いミックスをたくさん飲むと、1時間あたりの炭水化物が、体が吸収できる量（60〜90gとよく言われます）を超えることがあります。その場合は、量を減らすか、薄いミックスにしてください。
 
 **スタミナ**: 走っている間、1秒ごとに2つの数字を計算します。
 
