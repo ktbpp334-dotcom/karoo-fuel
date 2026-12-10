@@ -21,6 +21,7 @@ data class FuelSettings(
     val glycogenG: Int,       // carbs stored in the body (g)
     val startPct: Int,        // fuel tank level at the start of a ride (%)
     val countEaten: Int,      // 1 = count each fuel alert as carbs eaten
+    val drinkCarbsG: Int,     // carbs in your drink, g per 500 ml (0 = plain water)
     val sound: Int,           // 1 = beep on alerts, 0 = silent
 ) {
     /** Carbs per fuel alert (g). kJ of work is about the same as kcal burned; carbs are 4 kcal/g. */
@@ -65,6 +66,7 @@ data class FuelSettings(
             Field("glycogen", "Carbs stored in the body (g)", 500, 200, 800),
             Field("start_pct", "Fuel tank at the start of a ride (%)", 100, 20, 100),
             Field("count_eaten", "Count fuel alerts as eaten (1 = on, 0 = off)", 1, 0, 1),
+            Field("drink_carbs", "Carbs in your drink (g per 500 ml, 0 = water)", 0, 0, 120),
             Field("sound", "Alert sound (1 = on, 0 = off)", 1, 0, 1),
         )
 
@@ -92,6 +94,7 @@ data class FuelSettings(
                 glycogenG = m.getValue("glycogen"),
                 startPct = m.getValue("start_pct"),
                 countEaten = m.getValue("count_eaten"),
+                drinkCarbsG = m.getValue("drink_carbs"),
                 sound = m.getValue("sound"),
             )
         }
