@@ -1,22 +1,35 @@
 # Karoo Fuel
 
-A Hammerhead **Karoo 3** extension that reminds you when to **drink** and **eat** during a ride, with a beep.
-Alerts are based on temperature and how hard you are riding (power).
+A Hammerhead **Karoo 3** extension that reminds you when to **drink** and **eat** during a ride, with a beep, and shows an estimate of how much **stamina** and **fuel** you have left.
+Everything is based on temperature, your power and how hard you have been riding.
 
 日本語の説明は [下](#日本語) にあります。
 
-> Unofficial. Not affiliated with Hammerhead or SRAM. Built on Hammerhead's [karoo-ext](https://github.com/hammerheadnav/karoo-ext) library and template.
+> Unofficial. Not affiliated with Hammerhead, SRAM or Garmin. Built on Hammerhead's [karoo-ext](https://github.com/hammerheadnav/karoo-ext) library and template.
+
 ## Screenshot
 
 <img src="docs/images/eat-alert-side-by-side.png" alt="Fuel alert on the Karoo ride screen" width="480">
+
 ## What it does
 
 - **Drink alerts** – a message and two short beeps at an interval that depends on temperature. The amount shown is what you should drink for that interval, scaled by how hard you have been riding.
 - **Fuel alerts** – a message and three rising beeps every N kJ of work (default 250 kJ). Work in kJ is roughly the same as kcal burned, so the carbs shown are about 35% of that energy.
-- **Drink target data field** – put it on your ride screen to see the water (ml) you should have had so far this ride.
+- **Stamina data fields** – an estimate of your short-term and long-term reserves, a bit like Garmin's real-time stamina (but not the same formula).
 - **Settings screen** – change every interval and amount, or turn the sound off.
 
-A power meter is recommended. Without one, fuel alerts fall back to a fixed 25 minutes and the water amount ignores effort.
+### Data fields
+
+Add them to a ride page from the data field list (under Karoo Fuel).
+
+| Data field | What it shows |
+| --- | --- |
+| Drink target | Water (ml) you should have had so far this ride |
+| Short stamina | W′ balance (%): energy left above your threshold power. Drains when you ride above it and refills when you ease off |
+| Fuel tank | Estimated carbs left in your body (%). Drops faster the harder you ride |
+| Fuel time left | Minutes until the fuel tank is empty if you keep this effort (999 = more than that) |
+
+A power meter is recommended. Without one, fuel alerts fall back to a fixed 25 minutes, the water amount ignores effort, and the stamina fields do not update.
 
 ## Install (phone only, no PC needed)
 
@@ -25,12 +38,12 @@ A power meter is recommended. Without one, fuel alerts fall back to a fixed 25 m
 3. Long-press the `karoo-fuel.apk` link, choose **Share**, and pick the Hammerhead Companion app.
 4. Restart the Karoo. The app appears under **Apps → Extensions**.
 
-To update, repeat steps 2–4 (or use the update option on the app's page on the Karoo, if shown).
+To update, repeat steps 2–4 (or use the update option on the app's page on the Karoo, if shown). Restart the Karoo after updating so new data fields are registered.
 
 ## Use it
 
 1. Open **Karoo Fuel** from **Apps → Extensions** to change settings.
-2. Edit a ride profile and add the **Drink target** data field (it is listed under Karoo Fuel). Menu names can differ between Karoo OS versions.
+2. Edit a ride profile and add the data fields you want. Menu names can differ between Karoo OS versions.
 3. Start a ride. Alerts appear at the top of the ride screen.
 
 ## How it works
@@ -43,13 +56,20 @@ To update, repeat steps 2–4 (or use the update option on the app's page on the
 | 20–30°C | 600 ml | 15 min |
 | 30°C and above | 800 ml | 10 min |
 
-The water you should have by now is added up every few seconds. It is multiplied by an effort factor: your power, smoothed over about 5 minutes, divided by 65% of your reference power. The factor is limited to 0.6–1.5. The reference power is the FTP in your Karoo profile, or the value you set (200 W if neither exists).
+The water you should have by now is added up every few seconds. It is multiplied by an effort factor: your power, smoothed over about 5 minutes, divided by 65% of your threshold power. The factor is limited to 0.6–1.5. Threshold power is the value you set, or the FTP in your Karoo profile (200 W if neither exists).
 
 **Fuel**
 
 An alert comes when the work since the last alert reaches the fuel interval, and at least the minimum time has passed. Carbs per alert = interval (kJ) × 35% ÷ 4 kcal per gram. With the defaults that is about 22 g.
 
-These are general rules of thumb, not medical or nutrition advice. Sweat rate and needs differ a lot between people, so adjust the numbers to what works for you.
+**Stamina**
+
+Two numbers are calculated once per second while you ride:
+
+- *Short stamina* uses the W′ balance model (Skiba's differential model). Above threshold power it drops by (power − threshold) per second. Below it, it refills in proportion to how far below threshold you are and how empty it is. W′ defaults to 20 kJ.
+- *Fuel tank* starts full (or at the level you set) and holds 500 g of carbs by default. Energy burned is taken as the work in kJ (about the same as kcal). The share that comes from carbs rises with effort: about 40% at 55% of threshold, up to 100% at threshold and above. Carbs burned = kcal × share ÷ 4. Each fuel alert is counted as carbs eaten and added back (you can turn this off). *Fuel time left* = carbs left ÷ your recent burn rate.
+
+These are general rules of thumb, not medical or nutrition advice. Sweat rate, glycogen stores and needs differ a lot between people, and yesterday's fatigue is not taken into account, so adjust the numbers to what works for you.
 
 ## Settings
 
@@ -58,10 +78,14 @@ These are general rules of thumb, not medical or nutrition advice. Sweat rate an
 | Water per hour (below 20°C / 20–30°C / 30°C+) | 400 / 600 / 800 ml |
 | Drink interval (same three ranges) | 20 / 15 / 10 min |
 | Adjust water for effort | on |
-| Reference power (0 = use Karoo FTP) | 0 W |
+| Threshold power (0 = use Karoo FTP) | 0 W |
 | Fuel interval | 250 kJ |
 | Carbs share of energy burned | 35% |
 | Minimum time between fuel alerts | 15 min |
+| W′ (work above threshold) | 20 kJ |
+| Carbs stored in the body | 500 g |
+| Fuel tank at the start of a ride | 100% |
+| Count fuel alerts as eaten | on |
 | Alert sound | on |
 
 ## Build
@@ -76,18 +100,33 @@ Released under the [Apache License 2.0](LICENSE). This project started from Hamm
 
 # 日本語
 
-Hammerhead **Karoo 3** 用の拡張機能です。ライド中に、**水分補給**と**栄養補給**のタイミングを、メッセージとビープ音で知らせます。気温と運動強度（パワー）をもとに判断します。
+Hammerhead **Karoo 3** 用の拡張機能です。ライド中に、**水分補給**と**栄養補給**のタイミングを、メッセージとビープ音で知らせます。さらに、**スタミナ**と**燃料**があとどれくらい残っているかの推定も表示します。気温、パワー、運動の強さをもとにしています。
 
-> 非公式の個人プロジェクトです。HammerheadやSRAMとは関係ありません。
+> 非公式の個人プロジェクトです。Hammerhead、SRAM、Garminとは関係ありません。
+
+## 画面
+
+<img src="docs/images/eat-alert-side-by-side.png" alt="Karooのライド画面に出た補給の通知" width="480">
 
 ## できること
 
 - **補水の通知**: 気温に応じた間隔で、メッセージと短いビープ2回でお知らせします。表示される量は、その間隔で飲む目安で、運動強度に合わせて増減します。
 - **補給の通知**: 仕事量が一定のkJ（初期値250kJ）に達するたびに、メッセージと音程が上がるビープ3回でお知らせします。kJは消費カロリー(kcal)とほぼ同じ値なので、表示される炭水化物は、その約35%分です。
-- **「Drink target」データフィールド**: ライド画面に置くと、ライド開始からの水分の目安量（ml）の合計が見られます。
+- **スタミナのデータフィールド**: 短期と長期の余力の推定です。Garminのリアルタイムスタミナに近い考え方ですが、計算式は別物です。
 - **設定画面**: 間隔や量をすべて変更できます。音のオン・オフもできます。
 
-パワーメーターがあることをおすすめします。ない場合は、補給の通知は25分おきの固定になり、補水量も強度の影響を受けません。
+### データフィールド
+
+ライドのページに、データフィールドの一覧（Karoo Fuelの中）から追加します。
+
+| データフィールド | 表示する内容 |
+| --- | --- |
+| Drink target | ライド開始からの、水分の目安量の合計（ml） |
+| Short stamina | W′バランス（%）。しきい値パワーを超えて踏むと減り、楽にすると戻ります |
+| Fuel tank | 体に残っている炭水化物の推定（%）。強く踏むほど速く減ります |
+| Fuel time left | 今の強度のままなら、燃料が尽きるまでの分数（999は、それ以上の意味） |
+
+パワーメーターがあることをおすすめします。ない場合は、補給の通知は25分おきの固定になり、補水量は強度の影響を受けません。スタミナのデータフィールドは更新されません。
 
 ## インストール（スマホだけでOK、PC不要）
 
@@ -96,21 +135,26 @@ Hammerhead **Karoo 3** 用の拡張機能です。ライド中に、**水分補�
 3. `karoo-fuel.apk` のリンクを長押しして「共有」を選び、Hammerhead Companionアプリを選びます。
 4. Karooを再起動します。「Apps → Extensions」にアプリが表示されます。
 
-更新するときも、手順2〜4を繰り返します（Karooのアプリのページに更新の案内が出ていれば、そこからもできます）。
+更新するときも、手順2〜4を繰り返します（Karooのアプリのページに更新の案内が出ていれば、そこからもできます）。新しいデータフィールドを登録するために、更新したあとはKarooを再起動してください。
 
 ## 使い方
 
 1. 「Apps → Extensions」から「Karoo Fuel」を開くと、設定を変更できます。
-2. ライドのプロフィールを編集して、データフィールド「Drink target」を追加します（Karoo Fuelの中に出ます）。メニューの名前は、Karoo OSのバージョンで違うことがあります。
+2. ライドのプロフィールを編集して、使いたいデータフィールドを追加します。メニューの名前は、Karoo OSのバージョンで違うことがあります。
 3. ライドを開始します。通知は、ライド画面の上部に表示されます。
 
 ## 仕組み
 
-**補水**: 気温ごとに、1時間あたりの水分量と通知の間隔が決まっています（上の表を参照）。「ここまでに飲むべき量」を数秒ごとに足し上げ、運動強度の係数をかけます。係数は、約5分でならしたパワーを、基準パワーの65%で割った値で、0.6〜1.5の範囲です。基準パワーは、KarooのプロフィールのFTPか、設定した値です（どちらもなければ200W）。
+**補水**: 気温ごとに、1時間あたりの水分量と通知の間隔が決まっています（上の表を参照）。「ここまでに飲むべき量」を数秒ごとに足し上げ、運動強度の係数をかけます。係数は、約5分でならしたパワーを、しきい値パワーの65%で割った値で、0.6〜1.5の範囲です。しきい値パワーは、設定した値か、KarooのプロフィールのFTPです（どちらもなければ200W）。
 
 **補給**: 前回の通知からの仕事量が、設定したkJの間隔に達し、かつ最短間隔以上の時間が経つと通知します。炭水化物の量は、「間隔(kJ) × 35% ÷ 4kcal/g」で計算します。初期値では約22gです。
 
-数値は一般的な目安で、医療や栄養の助言ではありません。汗の量や必要量は人によって大きく違うので、自分に合うように設定を調整してください。
+**スタミナ**: 走っている間、1秒ごとに2つの数字を計算します。
+
+- *Short stamina* は、W′バランスのモデル（Skibaの微分モデル）を使います。しきい値パワーを超えると、「パワー − しきい値」の分だけ毎秒減ります。下回ると、しきい値からの差と、減っている度合いに比例して回復します。W′の初期値は20kJです。
+- *Fuel tank* は、満タン（または設定した量）から始まり、初期値では炭水化物を500g蓄えている想定です。消費エネルギーは、仕事量(kJ)をそのままkcalとみなします。そのうち炭水化物が占める割合は、強度とともに上がり、しきい値の55%で約40%、しきい値以上で100%です。炭水化物の消費量は「kcal × 割合 ÷ 4」です。補給の通知は、食べたものとして加算します（オフにもできます）。*Fuel time left* は、「残りの炭水化物 ÷ 最近の消費速度」です。
+
+数値は一般的な目安で、医療や栄養の助言ではありません。汗の量、グリコーゲンの貯蔵量、必要量は人によって大きく違います。前日までの疲労も考慮していません。自分に合うように設定を調整してください。
 
 ## 設定（初期値）
 
