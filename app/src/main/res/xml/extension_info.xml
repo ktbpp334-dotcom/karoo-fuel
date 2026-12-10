@@ -10,4 +10,22 @@
         description="@string/dt_drink_target_desc"
         graphical="false"
         icon="@drawable/ic_launcher_foreground" />
+    <DataType
+        typeId="wbal"
+        displayName="@string/dt_wbal_name"
+        description="@string/dt_wbal_desc"
+        graphical="false"
+        icon="@drawable/ic_launcher_foreground" />
+    <DataType
+        typeId="fuel-tank"
+        displayName="@string/dt_tank_name"
+        description="@string/dt_tank_desc"
+        graphical="false"
+        icon="@drawable/ic_launcher_foreground" />
+    <DataType
+        typeId="tank-time"
+        displayName="@string/dt_tte_name"
+        description="@string/dt_tte_desc"
+        graphical="false"
+        icon="@drawable/ic_launcher_foreground" />
 </ExtensionInfo>
