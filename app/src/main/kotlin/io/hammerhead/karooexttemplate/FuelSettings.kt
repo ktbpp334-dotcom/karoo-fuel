@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import kotlin.math.roundToInt
 
-/** Fuel / hydration settings. Stored in SharedPreferences and re-read on every check, so changes apply immediately. */
+/** Fuel / hydration / stamina settings. Stored in SharedPreferences and re-read on every check, so changes apply immediately. */
 data class FuelSettings(
     val coolMlPerHour: Int,   // below 20°C
     val coolIntervalMin: Int,
@@ -13,10 +13,14 @@ data class FuelSettings(
     val hotMlPerHour: Int,    // 30°C and above
     val hotIntervalMin: Int,
     val intensity: Int,       // 1 = scale water by effort (power), 0 = temperature only
-    val refPowerW: Int,       // reference power in W (0 = use the FTP from the Karoo profile)
+    val refPowerW: Int,       // reference power / critical power in W (0 = use the FTP from the Karoo profile)
     val eatIntervalKj: Int,   // work (kJ) between fuel alerts
     val carbRatioPct: Int,    // share of energy burned to replace with carbs (%)
     val minEatGapMin: Int,    // minimum time between fuel alerts
+    val wPrimeKj: Int,        // W' = work you can do above threshold power (kJ)
+    val glycogenG: Int,       // carbs stored in the body (g)
+    val startPct: Int,        // fuel tank level at the start of a ride (%)
+    val countEaten: Int,      // 1 = count each fuel alert as carbs eaten
     val sound: Int,           // 1 = beep on alerts, 0 = silent
 ) {
     /** Carbs per fuel alert (g). kJ of work is about the same as kcal burned; carbs are 4 kcal/g. */
@@ -25,6 +29,7 @@ data class FuelSettings(
 
     val soundOn: Boolean get() = sound == 1
     val intensityCorrection: Boolean get() = intensity == 1
+    val countEatenOn: Boolean get() = countEaten == 1
 
     /** Returns (ml per hour, alert interval in minutes) for the given temperature. */
     fun drinkFor(tempC: Double): Pair<Int, Int> = when {
@@ -52,10 +57,14 @@ data class FuelSettings(
             Field("hot_ml", "Water at 30°C and above (ml/h)", 800, 100, 1500),
             Field("hot_int", "Drink interval at 30°C and above (min)", 10, 5, 60),
             Field("intensity", "Adjust water for effort (1 = on, 0 = off)", 1, 0, 1),
-            Field("ref_power", "Reference power in W (0 = Karoo FTP)", 0, 0, 500),
+            Field("ref_power", "Threshold power in W (0 = Karoo FTP)", 0, 0, 500),
             Field("eat_kj", "Fuel interval (kJ)", 250, 10, 1000),
             Field("carb_pct", "Carbs share of energy burned (%)", 35, 10, 80),
             Field("min_eat_gap", "Minimum time between fuel alerts (min)", 15, 1, 60),
+            Field("w_prime", "W' - work above threshold (kJ)", 20, 5, 40),
+            Field("glycogen", "Carbs stored in the body (g)", 500, 200, 800),
+            Field("start_pct", "Fuel tank at the start of a ride (%)", 100, 20, 100),
+            Field("count_eaten", "Count fuel alerts as eaten (1 = on, 0 = off)", 1, 0, 1),
             Field("sound", "Alert sound (1 = on, 0 = off)", 1, 0, 1),
         )
 
@@ -79,6 +88,10 @@ data class FuelSettings(
                 eatIntervalKj = m.getValue("eat_kj"),
                 carbRatioPct = m.getValue("carb_pct"),
                 minEatGapMin = m.getValue("min_eat_gap"),
+                wPrimeKj = m.getValue("w_prime"),
+                glycogenG = m.getValue("glycogen"),
+                startPct = m.getValue("start_pct"),
+                countEaten = m.getValue("count_eaten"),
                 sound = m.getValue("sound"),
             )
         }
