@@ -26,6 +26,7 @@ import kotlin.math.roundToInt
  * Drink:   the water you should have by now is added up continuously (temperature x effort).
  *          Alerts come at a temperature-based interval and show the amount for that interval.
  * Fuel:    alerts based on accumulated work (kJ); time based without a power meter.
+ *          Carbs that come through a sports drink (e.g. Maurten) are counted, and fuel alerts only ask for the rest.
  * Stamina: two numbers, similar in spirit to Garmin's real-time stamina (but NOT the same formula):
  *          - short stamina  = W' balance (energy left above threshold power; drains above it, refills below it)
  *          - fuel tank      = estimated carbs left in the body (burn depends on effort; fuel alerts count as eaten)
@@ -35,7 +36,7 @@ import kotlin.math.roundToInt
  * The template manifest refers to ".extension.TemplateExtension", so the class name stays TemplateExtension.
  * The first constructor argument must match the id in extension_info.xml.
  */
-class TemplateExtension : KarooExtension("karoo-fuel", "0.7") {
+class TemplateExtension : KarooExtension("karoo-fuel", "0.8") {
 
     /** Data fields offered by this extension (declared in extension_info.xml). */
     override val types: List<DataTypeImpl> by lazy {
@@ -67,6 +68,7 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.7") {
     private var emaSeeded = false
     private var lastEatSec = 0L
     private var lastEatKj = 0.0
+    private var drinkCarbsPendingG = 0.0   // carbs from the drink since the last fuel alert
 
     // Stamina model state (negative = not started yet)
     private var wBalJ = -1.0
@@ -121,6 +123,7 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.7") {
                 lastEatSec = 0
                 workKj = 0.0
                 lastEatKj = 0.0
+                drinkCarbsPendingG = 0.0
                 wBalJ = -1.0
                 tankG = -1.0
                 burnEmaGs = 0.0
@@ -235,9 +238,23 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.7") {
             lastDrinkSec = rideSec
             val ml = max(10, ((FuelState.targetMl - targetAtLastDrinkMl) / 10.0).roundToInt() * 10)
             targetAtLastDrinkMl = FuelState.targetMl
-            val detail = if (known != null) "About $ml ml (${known.roundToInt()}°C)" else "About $ml ml"
+            // Carbs that come with the drink (g per 500 ml in the settings; 0 = plain water)
+            val drinkCarbs = ml * s.drinkCarbsG / 500.0
+            val detail = buildString {
+                append("About $ml ml")
+                if (drinkCarbs >= 1.0) append(", ${drinkCarbs.roundToInt()} g carbs")
+                if (known != null) append(" (${known.roundToInt()}°C)")
+            }
             alert("drink", "Drink", detail, android.R.color.holo_blue_dark)
             beep(s, DRINK_BEEP)
+
+            if (drinkCarbs > 0.0) {
+                drinkCarbsPendingG += drinkCarbs
+                if (s.countEatenOn && tankG >= 0) {
+                    tankG = min(s.glycogenG.toDouble(), tankG + drinkCarbs)
+                    publishStamina(s)
+                }
+            }
         }
 
         // Fuel: based on kJ (time based when no power meter), capped by a minimum gap
@@ -250,18 +267,31 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.7") {
         if (eatDue) {
             lastEatSec = rideSec
             lastEatKj = workKj
-            val detail = if (powerSeen) {
-                "About ${s.carbPerAlertG} g carbs (${workKj.roundToInt()} kJ so far)"
-            } else {
-                "About ${s.carbPerAlertG} g carbs"
-            }
-            alert("eat", "Eat", detail, android.R.color.holo_orange_dark)
-            beep(s, EAT_BEEP)
 
-            // Count the alert as carbs eaten (can be turned off in the settings)
-            if (s.countEatenOn && tankG >= 0) {
-                tankG = min(s.glycogenG.toDouble(), tankG + s.carbPerAlertG)
-                publishStamina(s)
+            // Carbs already taken in through the drink count towards this fuel alert; a surplus carries over
+            val perAlertG = s.carbPerAlertG.toDouble()
+            val needG = perAlertG - drinkCarbsPendingG
+            val fromDrinkG = perAlertG - max(0.0, needG)
+            drinkCarbsPendingG = max(0.0, drinkCarbsPendingG - perAlertG)
+
+            // If the drink covered it (nearly), skip the alert
+            if (needG >= EAT_SKIP_G) {
+                val detail = buildString {
+                    append("About ${needG.roundToInt()} g carbs")
+                    if (fromDrinkG >= 1.0) {
+                        append(" (drink gave ${fromDrinkG.roundToInt()} g)")
+                    } else if (powerSeen) {
+                        append(" (${workKj.roundToInt()} kJ so far)")
+                    }
+                }
+                alert("eat", "Eat", detail, android.R.color.holo_orange_dark)
+                beep(s, EAT_BEEP)
+
+                // Count the alert as carbs eaten (can be turned off in the settings)
+                if (s.countEatenOn && tankG >= 0) {
+                    tankG = min(s.glycogenG.toDouble(), tankG + needG)
+                    publishStamina(s)
+                }
             }
         }
     }
@@ -313,6 +343,9 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.7") {
         const val BURN_TAU_SEC = 300.0          // smoothing of the carb burn rate for "time left"
         const val MIN_BURN_GS = 0.001           // below this burn rate, "time left" is shown as the maximum
         const val MAX_MINUTES = 999.0
+
+        // Skip a fuel alert when the drink already covered all but this many grams of it
+        const val EAT_SKIP_G = 5.0
 
         // Used when no power meter is connected (first alert after this many minutes)
         const val FALLBACK_EAT_INTERVAL_MIN = 25L
