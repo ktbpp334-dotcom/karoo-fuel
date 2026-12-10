@@ -19,23 +19,33 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Drink: the water you should have by now is added up continuously (temperature x effort).
- *        Alerts come at a temperature-based interval and show the amount for that interval.
- *        The running total is also available as the ride-screen data field "Drink target".
- * Fuel:  based on accumulated work (kJ) from the power meter; falls back to time based without power.
- * Each alert shows a message on the ride screen and plays a beep (different patterns for drink / fuel).
- * Settings live in MainActivity and are re-read on every check.
+ * Drink:   the water you should have by now is added up continuously (temperature x effort).
+ *          Alerts come at a temperature-based interval and show the amount for that interval.
+ * Fuel:    alerts based on accumulated work (kJ); time based without a power meter.
+ * Stamina: two numbers, similar in spirit to Garmin's real-time stamina (but NOT the same formula):
+ *          - short stamina  = W' balance (energy left above threshold power; drains above it, refills below it)
+ *          - fuel tank      = estimated carbs left in the body (burn depends on effort; fuel alerts count as eaten)
+ *          plus an estimate of the minutes until the tank is empty at the current effort.
+ * All numbers are available as ride-screen data fields. Settings live in MainActivity.
  *
  * The template manifest refers to ".extension.TemplateExtension", so the class name stays TemplateExtension.
  * The first constructor argument must match the id in extension_info.xml.
  */
-class TemplateExtension : KarooExtension("karoo-fuel", "0.6") {
+class TemplateExtension : KarooExtension("karoo-fuel", "0.7") {
 
     /** Data fields offered by this extension (declared in extension_info.xml). */
-    override val types: List<DataTypeImpl> by lazy { listOf(DrinkTargetDataType(extension)) }
+    override val types: List<DataTypeImpl> by lazy {
+        listOf(
+            FuelValueDataType(extension, FuelValueDataType.DRINK_TARGET) { FuelState.targetMl },
+            FuelValueDataType(extension, FuelValueDataType.WBAL) { FuelState.wbalPct },
+            FuelValueDataType(extension, FuelValueDataType.FUEL_TANK) { FuelState.tankPct },
+            FuelValueDataType(extension, FuelValueDataType.TANK_TIME) { FuelState.minutesToEmpty },
+        )
+    }
 
     private lateinit var karoo: KarooSystemService
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -57,6 +67,11 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.6") {
     private var emaSeeded = false
     private var lastEatSec = 0L
     private var lastEatKj = 0.0
+
+    // Stamina model state (negative = not started yet)
+    private var wBalJ = -1.0
+    private var tankG = -1.0
+    private var burnEmaGs = 0.0
 
     override fun onCreate() {
         super.onCreate()
@@ -106,11 +121,17 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.6") {
                 lastEatSec = 0
                 workKj = 0.0
                 lastEatKj = 0.0
+                wBalJ = -1.0
+                tankG = -1.0
+                burnEmaGs = 0.0
+                FuelState.wbalPct = 100.0
+                FuelState.tankPct = 100.0
+                FuelState.minutesToEmpty = 0.0
             }
         }
     }
 
-    /** Integrates power (W) over time into work (kJ): W x ms / 1,000,000 = kJ */
+    /** Integrates power (W) over time into work (kJ): W x ms / 1,000,000 = kJ. Also drives the stamina model. */
     @Synchronized
     private fun onPower(watts: Double?) {
         val now = System.currentTimeMillis()
@@ -119,7 +140,10 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.6") {
         if (watts == null) return
         powerSeen = true
         latestPowerW = watts
-        if (recording) workKj += watts * dtMs / 1_000_000.0
+        if (recording) {
+            workKj += watts * dtMs / 1_000_000.0
+            updateStamina(watts, dtMs / 1000.0)
+        }
     }
 
     @Synchronized
@@ -141,14 +165,59 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.6") {
         }
     }
 
+    /** Threshold power: the setting, else the FTP in the Karoo profile, else a default. */
+    private fun referencePower(s: FuelSettings): Double = when {
+        s.refPowerW > 0 -> s.refPowerW.toDouble()
+        ftpW > 0 -> ftpW.toDouble()
+        else -> DEFAULT_REF_POWER_W
+    }
+
     /** Water multiplier from effort: 1.0 at about 65% of reference power, limited to 0.6–1.5. */
-    private fun intensityFactor(s: FuelSettings): Double {
-        val ref = when {
-            s.refPowerW > 0 -> s.refPowerW.toDouble()
-            ftpW > 0 -> ftpW.toDouble()
-            else -> DEFAULT_REF_POWER_W
+    private fun intensityFactor(s: FuelSettings): Double =
+        (emaPowerW / (REF_INTENSITY * referencePower(s))).coerceIn(FACTOR_MIN, FACTOR_MAX)
+
+    /**
+     * Stamina model, updated about once per second while recording.
+     * - W' balance: Skiba differential model. Above threshold power it drains by (P - CP) per second;
+     *   below it, it refills in proportion to (CP - P) and how empty it is.
+     * - Fuel tank: kJ of work is about the same as kcal burned. The share of that energy coming from
+     *   carbohydrate rises with effort (about 40% at 55% of threshold, 100% above threshold). 4 kcal per g.
+     */
+    private fun updateStamina(watts: Double, dtSec: Double) {
+        if (dtSec <= 0.0) return
+        val s = FuelSettings.load(applicationContext)
+        val cp = referencePower(s)
+        val wPrimeJ = s.wPrimeKj * 1000.0
+        val capacityG = s.glycogenG.toDouble()
+
+        if (wBalJ < 0) wBalJ = wPrimeJ
+        if (tankG < 0) tankG = capacityG * s.startPct / 100.0
+
+        // Short-term: W' balance
+        if (watts > cp) {
+            wBalJ -= (watts - cp) * dtSec
+        } else {
+            wBalJ += (cp - watts) * (wPrimeJ - wBalJ) / wPrimeJ * dtSec
         }
-        return (emaPowerW / (REF_INTENSITY * ref)).coerceIn(FACTOR_MIN, FACTOR_MAX)
+        wBalJ = wBalJ.coerceIn(0.0, wPrimeJ)
+
+        // Long-term: fuel tank
+        val carbShare = (CARB_SHARE_AT_REF + CARB_SHARE_SLOPE * (watts / cp - CARB_REF_INTENSITY))
+            .coerceIn(CARB_SHARE_MIN, CARB_SHARE_MAX)
+        val burnG = watts / 1000.0 * carbShare / KCAL_PER_G_CARB * dtSec
+        tankG = (tankG - burnG).coerceIn(0.0, capacityG)
+        burnEmaGs += (burnG / dtSec - burnEmaGs) * min(1.0, dtSec / BURN_TAU_SEC)
+
+        publishStamina(s)
+    }
+
+    private fun publishStamina(s: FuelSettings) {
+        if (wBalJ >= 0) FuelState.wbalPct = wBalJ / (s.wPrimeKj * 1000.0) * 100.0
+        if (tankG >= 0) {
+            FuelState.tankPct = tankG / s.glycogenG * 100.0
+            FuelState.minutesToEmpty =
+                if (burnEmaGs > MIN_BURN_GS) min(MAX_MINUTES, tankG / burnEmaGs / 60.0) else MAX_MINUTES
+        }
     }
 
     private fun check() {
@@ -188,6 +257,12 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.6") {
             }
             alert("eat", "Eat", detail, android.R.color.holo_orange_dark)
             beep(s, EAT_BEEP)
+
+            // Count the alert as carbs eaten (can be turned off in the settings)
+            if (s.countEatenOn && tankG >= 0) {
+                tankG = min(s.glycogenG.toDouble(), tankG + s.carbPerAlertG)
+                publishStamina(s)
+            }
         }
     }
 
@@ -221,12 +296,23 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.6") {
         const val TICK_SEC = 5L
         const val MAX_GAP_MS = 5000L
 
-        // Effort correction
+        // Effort correction for water
         const val REF_INTENSITY = 0.65          // fraction of reference power that counts as "normal" (factor 1.0)
         const val DEFAULT_REF_POWER_W = 200.0   // used when neither a setting nor a Karoo FTP is available
         const val FACTOR_MIN = 0.6
         const val FACTOR_MAX = 1.5
         const val EMA_TAU_SEC = 300.0           // smoothing time constant for power
+
+        // Fuel tank model
+        const val CARB_REF_INTENSITY = 0.55     // intensity (power / threshold) where the carb share is CARB_SHARE_AT_REF
+        const val CARB_SHARE_AT_REF = 0.40
+        const val CARB_SHARE_SLOPE = 1.2        // carb share gained per 1.0 of intensity
+        const val CARB_SHARE_MIN = 0.2
+        const val CARB_SHARE_MAX = 1.0
+        const val KCAL_PER_G_CARB = 4.0
+        const val BURN_TAU_SEC = 300.0          // smoothing of the carb burn rate for "time left"
+        const val MIN_BURN_GS = 0.001           // below this burn rate, "time left" is shown as the maximum
+        const val MAX_MINUTES = 999.0
 
         // Used when no power meter is connected (first alert after this many minutes)
         const val FALLBACK_EAT_INTERVAL_MIN = 25L
