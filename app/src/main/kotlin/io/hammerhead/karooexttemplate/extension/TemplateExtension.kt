@@ -8,6 +8,7 @@ import io.hammerhead.karooext.models.InRideAlert
 import io.hammerhead.karooext.models.OnStreamState
 import io.hammerhead.karooext.models.PlayBeepPattern
 import io.hammerhead.karooext.models.RideState
+import io.hammerhead.karooext.models.SystemNotification
 import io.hammerhead.karooext.models.StreamState
 import io.hammerhead.karooext.models.UserProfile
 import io.hammerhead.karooexttemplate.FuelSettings
@@ -18,6 +19,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -32,11 +34,12 @@ import kotlin.math.roundToInt
  *          - fuel tank      = estimated carbs left in the body (burn depends on effort; fuel alerts count as eaten)
  *          plus an estimate of the minutes until the tank is empty at the current effort.
  * All numbers are available as ride-screen data fields. Settings live in MainActivity.
+ * Post-ride: when a ride ends, a notification in the Control Center shows a short summary and a protein target.
  *
  * The template manifest refers to ".extension.TemplateExtension", so the class name stays TemplateExtension.
  * The first constructor argument must match the id in extension_info.xml.
  */
-class TemplateExtension : KarooExtension("karoo-fuel", "0.8") {
+class TemplateExtension : KarooExtension("karoo-fuel", "0.9") {
 
     /** Data fields offered by this extension (declared in extension_info.xml). */
     override val types: List<DataTypeImpl> by lazy {
@@ -69,6 +72,9 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.8") {
     private var lastEatSec = 0L
     private var lastEatKj = 0.0
     private var drinkCarbsPendingG = 0.0   // carbs from the drink since the last fuel alert
+    private var carbsEatenTotalG = 0.0     // totals for the post-ride summary
+    private var carbsDrinkTotalG = 0.0
+    @Volatile private var weightKgProfile = 0.0
 
     // Stamina model state (negative = not started yet)
     private var wBalJ = -1.0
@@ -81,7 +87,10 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.8") {
         karoo.connect { connected ->
             if (!connected) return@connect
             consumerIds += karoo.addConsumer { state: RideState -> onRideState(state) }
-            consumerIds += karoo.addConsumer { profile: UserProfile -> ftpW = profile.ftp }
+            consumerIds += karoo.addConsumer { profile: UserProfile ->
+                ftpW = profile.ftp
+                weightKgProfile = profile.weight.toDouble()
+            }
             consumerIds += karoo.addConsumer(
                 OnStreamState.StartStreaming(DataType.Type.TEMPERATURE)
             ) { event: OnStreamState ->
@@ -113,6 +122,7 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.8") {
             is RideState.Recording -> recording = true
             is RideState.Paused -> recording = false
             is RideState.Idle -> {
+                postRideSummary()
                 recording = false
                 rideSec = 0
                 lastDrinkSec = 0
@@ -124,6 +134,8 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.8") {
                 workKj = 0.0
                 lastEatKj = 0.0
                 drinkCarbsPendingG = 0.0
+                carbsEatenTotalG = 0.0
+                carbsDrinkTotalG = 0.0
                 wBalJ = -1.0
                 tankG = -1.0
                 burnEmaGs = 0.0
@@ -250,6 +262,7 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.8") {
 
             if (drinkCarbs > 0.0) {
                 drinkCarbsPendingG += drinkCarbs
+                carbsDrinkTotalG += drinkCarbs
                 if (s.countEatenOn && tankG >= 0) {
                     tankG = min(s.glycogenG.toDouble(), tankG + drinkCarbs)
                     publishStamina(s)
@@ -276,6 +289,7 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.8") {
 
             // If the drink covered it (nearly), skip the alert
             if (needG >= EAT_SKIP_G) {
+                carbsEatenTotalG += needG
                 val detail = buildString {
                     append("About ${needG.roundToInt()} g carbs")
                     if (fromDrinkG >= 1.0) {
@@ -294,6 +308,50 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.8") {
                 }
             }
         }
+    }
+
+    /**
+     * When a ride ends, puts a summary in the Control Center: a protein target and the main numbers.
+     * Called from the Idle ride state, before the counters are reset. Short rides are skipped.
+     */
+    private fun postRideSummary() {
+        if (rideSec < MIN_SUMMARY_SEC) return
+        val s = FuelSettings.load(applicationContext)
+        if (s.postRide != 1) return
+
+        val hours = rideSec / 3600
+        val minutes = (rideSec % 3600) / 60
+        val time = if (hours > 0) "$hours h $minutes min" else "$minutes min"
+        val carbs = (carbsEatenTotalG + carbsDrinkTotalG).roundToInt()
+        val water = String.format(Locale.US, "%.1f", FuelState.targetMl / 1000.0)
+
+        // Protein target (g per kg of body weight): from 0.25 after a short ride to 0.35 after 1,500 kJ of work,
+        // plus up to 0.05 more for a hard ride (average power relative to threshold power). At most 0.40.
+        val weight = if (s.weightKg > 0) s.weightKg.toDouble() else weightKgProfile
+        val message = if (weight > 0) {
+            val byWork = PROTEIN_MIN_G_PER_KG +
+                (PROTEIN_MAX_G_PER_KG - PROTEIN_MIN_G_PER_KG) * min(1.0, workKj / PROTEIN_FULL_KJ)
+            val avgPowerW = if (powerSeen && rideSec > 0) workKj * 1000.0 / rideSec else 0.0
+            val hardness = ((avgPowerW / referencePower(s) - PROTEIN_HARD_LOW) /
+                (PROTEIN_HARD_HIGH - PROTEIN_HARD_LOW)).coerceIn(0.0, 1.0)
+            val perKg = byWork + PROTEIN_HARD_BONUS_G_PER_KG * hardness
+            val grams = (weight * perKg).roundToInt().coerceIn(PROTEIN_MIN_G, PROTEIN_MAX_G)
+            "Protein after this ride: about $grams g"
+        } else {
+            "Set your weight to get a protein target"
+        }
+
+        val work = if (powerSeen) "$time, ${workKj.roundToInt()} kJ" else time
+        val detail = "$work. Carbs $carbs g, water target $water L"
+
+        karoo.dispatch(
+            SystemNotification(
+                id = "post-ride",
+                message = message,
+                subText = detail,
+                header = "Karoo Fuel",
+            )
+        )
     }
 
     private fun alert(id: String, title: String, detail: String, bgColor: Int) {
@@ -346,6 +404,17 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.8") {
 
         // Skip a fuel alert when the drink already covered all but this many grams of it
         const val EAT_SKIP_G = 5.0
+
+        // Post-ride summary
+        const val MIN_SUMMARY_SEC = 300L        // no summary for rides shorter than 5 minutes
+        const val PROTEIN_MIN_G_PER_KG = 0.25
+        const val PROTEIN_MAX_G_PER_KG = 0.35   // reached at PROTEIN_FULL_KJ (before the hard-ride bonus)
+        const val PROTEIN_HARD_BONUS_G_PER_KG = 0.05
+        const val PROTEIN_HARD_LOW = 0.50       // average power / threshold power: no bonus at or below this
+        const val PROTEIN_HARD_HIGH = 0.80      // full bonus at or above this
+        const val PROTEIN_FULL_KJ = 1500.0      // work at which the maximum is reached
+        const val PROTEIN_MIN_G = 15
+        const val PROTEIN_MAX_G = 40
 
         // Used when no power meter is connected (first alert after this many minutes)
         const val FALLBACK_EAT_INTERVAL_MIN = 25L

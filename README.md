@@ -18,6 +18,7 @@ Everything is based on temperature, your power and how hard you have been riding
 - **Sports drink support** – if your bottle has carbs in it (for example a Maurten drink mix), set the carbs per 500 ml in the settings. Drink alerts then show the carbs you get from that amount, and fuel alerts only ask for the rest.
 - **Stamina data fields** – an estimate of your short-term and long-term reserves, a bit like Garmin's real-time stamina (but not the same formula).
 - **Settings screen** – change every interval and amount, or turn the sound off.
+- **Post-ride summary** – when a ride ends, a notification appears in the Karoo's Control Center with a protein target for after the ride, plus ride time, work, carbs taken and the water target.
 
 ### Data fields
 
@@ -74,6 +75,12 @@ Two numbers are calculated once per second while you ride:
 
 These are general rules of thumb, not medical or nutrition advice. Sweat rate, glycogen stores and needs differ a lot between people, and yesterday's fatigue is not taken into account, so adjust the numbers to what works for you.
 
+**Post-ride summary**
+
+When a ride ends (rides under 5 minutes are skipped), a notification is added to the Control Center. Karoo's own ride summary screen cannot be changed by extensions, so this is a separate notification.
+
+The protein target is a rule of thumb, in grams per kg of body weight: 0.25 after a short ride, rising to 0.35 after 1,500 kJ or more of work, plus up to 0.05 more for a hard ride (average power from 50% up to 80% of your threshold power), so 0.40 at most. It is rounded to the nearest gram and limited to 15–40 g. Your weight comes from the Karoo profile, or from the setting if you enter one. This is general sports-nutrition guidance, not medical advice; if you have a kidney condition or follow a special diet, ask your doctor or a dietitian.
+
 ## Settings
 
 | Setting | Default |
@@ -90,6 +97,8 @@ These are general rules of thumb, not medical or nutrition advice. Sweat rate, g
 | Fuel tank at the start of a ride | 100% |
 | Count fuel alerts as eaten | on |
 | Carbs in your drink (g per 500 ml, 0 = water) | 0 |
+| Body weight (0 = Karoo profile) | 0 kg |
+| Post-ride summary | on |
 | Alert sound | on |
 
 ## Build
@@ -119,6 +128,7 @@ Hammerhead **Karoo 3** 用の拡張機能です。ライド中に、**水分補�
 - **スポーツドリンクへの対応**: ボトルに炭水化物が入っている場合（たとえばMaurtenのドリンクミックス）は、設定で500mlあたりの炭水化物の量を入れます。補水の通知には、その量から摂れる炭水化物が表示され、補給の通知は、足りない分だけを知らせます。
 - **スタミナのデータフィールド**: 短期と長期の余力の推定です。Garminのリアルタイムスタミナに近い考え方ですが、計算式は別物です。
 - **設定画面**: 間隔や量をすべて変更できます。音のオン・オフもできます。
+- **ライド後のまとめ**: ライドが終わると、Karooのコントロールセンターに通知が届きます。ライド後に摂るたんぱく質の目安と、ライド時間、仕事量、摂った炭水化物、水分の目安量が分かります。
 
 ### データフィールド
 
@@ -162,6 +172,12 @@ Hammerhead **Karoo 3** 用の拡張機能です。ライド中に、**水分補�
 - *Fuel tank* は、満タン（または設定した量）から始まり、初期値では炭水化物を500g蓄えている想定です。消費エネルギーは、仕事量(kJ)をそのままkcalとみなします。そのうち炭水化物が占める割合は、強度とともに上がり、しきい値の55%で約40%、しきい値以上で100%です。炭水化物の消費量は「kcal × 割合 ÷ 4」です。補給の通知は、食べたものとして加算します（オフにもできます）。*Fuel time left* は、「残りの炭水化物 ÷ 最近の消費速度」です。
 
 数値は一般的な目安で、医療や栄養の助言ではありません。汗の量、グリコーゲンの貯蔵量、必要量は人によって大きく違います。前日までの疲労も考慮していません。自分に合うように設定を調整してください。
+
+**ライド後のまとめ**
+
+ライドが終わると（5分未満のライドは出しません）、コントロールセンターに通知を追加します。Karoo標準のライド後サマリー画面は、拡張機能からは変更できないので、別の通知にしています。
+
+たんぱく質の目安は、一般的な目安です。体重1kgあたり、短いライドの後は0.25g、仕事量が1,500kJ以上のライドの後は0.35gまで増やします。さらに、強いライド（平均パワーがしきい値パワーの50%から80%に上がるまで）では、最大0.05gを上乗せします。合計は最大でも0.40gです。1g単位に丸めて、15〜40gの範囲にします。体重は、Karooのプロフィールの値を使います。設定で入力すれば、そちらを優先します。一般的なスポーツ栄養の目安で、医療の助言ではありません。腎臓の病気がある方や、食事の制限がある方は、医師や管理栄養士に相談してください。
 
 ## 設定（初期値）
 

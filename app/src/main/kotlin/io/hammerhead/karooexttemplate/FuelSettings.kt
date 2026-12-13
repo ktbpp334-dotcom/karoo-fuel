@@ -22,6 +22,8 @@ data class FuelSettings(
     val startPct: Int,        // fuel tank level at the start of a ride (%)
     val countEaten: Int,      // 1 = count each fuel alert as carbs eaten
     val drinkCarbsG: Int,     // carbs in your drink, g per 500 ml (0 = plain water)
+    val weightKg: Int,        // body weight in kg for the protein target (0 = use the Karoo profile)
+    val postRide: Int,        // 1 = show a summary notification when a ride ends
     val sound: Int,           // 1 = beep on alerts, 0 = silent
 ) {
     /** Carbs per fuel alert (g). kJ of work is about the same as kcal burned; carbs are 4 kcal/g. */
@@ -67,6 +69,8 @@ data class FuelSettings(
             Field("start_pct", "Fuel tank at the start of a ride (%)", 100, 20, 100),
             Field("count_eaten", "Count fuel alerts as eaten (1 = on, 0 = off)", 1, 0, 1),
             Field("drink_carbs", "Carbs in your drink (g per 500 ml, 0 = water)", 0, 0, 120),
+            Field("weight_kg", "Body weight in kg (0 = Karoo profile)", 0, 0, 200),
+            Field("post_ride", "Post-ride summary (1 = on, 0 = off)", 1, 0, 1),
             Field("sound", "Alert sound (1 = on, 0 = off)", 1, 0, 1),
         )
 
@@ -95,6 +99,8 @@ data class FuelSettings(
                 startPct = m.getValue("start_pct"),
                 countEaten = m.getValue("count_eaten"),
                 drinkCarbsG = m.getValue("drink_carbs"),
+                weightKg = m.getValue("weight_kg"),
+                postRide = m.getValue("post_ride"),
                 sound = m.getValue("sound"),
             )
         }
