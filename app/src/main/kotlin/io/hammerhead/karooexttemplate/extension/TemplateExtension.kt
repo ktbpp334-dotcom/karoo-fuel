@@ -252,12 +252,11 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.9") {
             targetAtLastDrinkMl = FuelState.targetMl
             // Carbs that come with the drink (g per 500 ml in the settings; 0 = plain water)
             val drinkCarbs = ml * s.drinkCarbsG / 500.0
-            val detail = buildString {
-                append("$ml ml")
-                if (drinkCarbs >= 1.0) append(" · ${drinkCarbs.roundToInt()}g carb")
-                if (known != null) append(" · ${known.roundToInt()}°C")
-            }
-            alert("drink", "Drink", detail, android.R.color.holo_blue_dark)
+            val detail = listOfNotNull(
+                if (drinkCarbs >= 1.0) "${drinkCarbs.roundToInt()}g" else null,
+                known?.let { "${it.roundToInt()}°C" },
+            ).joinToString(" · ").ifEmpty { null }
+            alert("drink", "Drink ${ml}ml", detail, android.R.color.holo_blue_dark)
             beep(s, DRINK_BEEP)
 
             if (drinkCarbs > 0.0) {
@@ -290,15 +289,12 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.9") {
             // If the drink covered it (nearly), skip the alert
             if (needG >= EAT_SKIP_G) {
                 carbsEatenTotalG += needG
-                val detail = buildString {
-                    append("${needG.roundToInt()}g carbs")
-                    if (fromDrinkG >= 1.0) {
-                        append(" (drink ${fromDrinkG.roundToInt()}g)")
-                    } else if (powerSeen) {
-                        append(" · ${workKj.roundToInt()} kJ")
-                    }
+                val detail = when {
+                    fromDrinkG >= 1.0 -> "Drink ${fromDrinkG.roundToInt()}g"
+                    powerSeen -> "${workKj.roundToInt()} kJ"
+                    else -> null
                 }
-                alert("eat", "Eat", detail, android.R.color.holo_orange_dark)
+                alert("eat", "Eat ${needG.roundToInt()}g", detail, android.R.color.holo_orange_dark)
                 beep(s, EAT_BEEP)
 
                 // Count the alert as carbs eaten (can be turned off in the settings)
@@ -354,14 +350,14 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.9") {
         )
     }
 
-    private fun alert(id: String, title: String, detail: String, bgColor: Int) {
+    private fun alert(id: String, title: String, detail: String?, bgColor: Int) {
         karoo.dispatch(
             InRideAlert(
                 id = id,
                 icon = android.R.drawable.ic_dialog_info,
                 title = title,
                 detail = detail,
-                autoDismissMs = 8000L,
+                autoDismissMs = 10000L,
                 backgroundColor = bgColor,
                 textColor = android.R.color.white,
             )
