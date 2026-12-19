@@ -3,6 +3,7 @@ package io.hammerhead.karooexttemplate
 import android.app.Activity
 import android.os.Bundle
 import android.text.InputType
+import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
@@ -22,7 +23,9 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val pad = (16 * resources.displayMetrics.density).toInt()
+        val density = resources.displayMetrics.density
+        val pad = (16 * density).toInt()
+        val btnWidth = (56 * density).toInt()
         val prefs = FuelSettings.prefs(this)
 
         val root = LinearLayout(this).apply {
@@ -43,14 +46,45 @@ class MainActivity : Activity() {
         FuelSettings.FIELDS.forEach { f ->
             root.addView(TextView(this).apply {
                 text = "${f.label}  [${f.min}–${f.max}]"
-                textSize = 14f
+                textSize = 20f
             })
             val edit = EditText(this).apply {
                 inputType = InputType.TYPE_CLASS_NUMBER
+                gravity = Gravity.CENTER
+                textSize = 20f
                 setText(prefs.getInt(f.key, f.default).toString())
             }
             edits[f.key] = edit
-            root.addView(edit, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+
+            fun stepValue(delta: Int) {
+                val current = edit.text.toString().toIntOrNull() ?: f.default
+                val next = (current + delta).coerceIn(f.min, f.max)
+                edit.setText(next.toString())
+            }
+
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            row.addView(Button(this).apply {
+                text = "−"
+                textSize = 20f
+                setOnClickListener { stepValue(-f.step) }
+            }, LinearLayout.LayoutParams(btnWidth, ViewGroup.LayoutParams.WRAP_CONTENT))
+            row.addView(edit, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(Button(this).apply {
+                text = "+"
+                textSize = 20f
+                setOnClickListener { stepValue(f.step) }
+            }, LinearLayout.LayoutParams(btnWidth, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+            val rowParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                bottomMargin = pad / 2
+            }
+            root.addView(row, rowParams)
         }
 
         root.addView(Button(this).apply {
