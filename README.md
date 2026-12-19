@@ -7,9 +7,11 @@ Everything is based on temperature, your power and how hard you have been riding
 
 > Unofficial. Not affiliated with Hammerhead, SRAM or Garmin. Built on Hammerhead's [karoo-ext](https://github.com/hammerheadnav/karoo-ext) library and template.
 
-## Screenshot
+## Screenshots
 
 <img src="docs/images/eat-alert-side-by-side.png" alt="Fuel alert on the Karoo ride screen" width="480">
+
+<img src="docs/images/post-ride-summary.png" alt="Post-ride summary notification in Karoo Control Center" width="360">
 
 ## What it does
 
@@ -120,6 +122,8 @@ Hammerhead **Karoo 3** 用の拡張機能です。ライド中に、**水分補�
 ## 画面
 
 <img src="docs/images/eat-alert-side-by-side.png" alt="Karooのライド画面に出た補給の通知" width="480">
+
+<img src="docs/images/post-ride-summary.png" alt="Karooのコントロールセンターに出たライド後のまとめ通知" width="360">
 
 ## できること
 
