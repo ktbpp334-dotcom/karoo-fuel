@@ -253,9 +253,9 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.9") {
             // Carbs that come with the drink (g per 500 ml in the settings; 0 = plain water)
             val drinkCarbs = ml * s.drinkCarbsG / 500.0
             val detail = buildString {
-                append("About $ml ml")
-                if (drinkCarbs >= 1.0) append(", ${drinkCarbs.roundToInt()} g carbs")
-                if (known != null) append(" (${known.roundToInt()}°C)")
+                append("$ml ml")
+                if (drinkCarbs >= 1.0) append(" · ${drinkCarbs.roundToInt()}g carb")
+                if (known != null) append(" · ${known.roundToInt()}°C")
             }
             alert("drink", "Drink", detail, android.R.color.holo_blue_dark)
             beep(s, DRINK_BEEP)
@@ -291,11 +291,11 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.9") {
             if (needG >= EAT_SKIP_G) {
                 carbsEatenTotalG += needG
                 val detail = buildString {
-                    append("About ${needG.roundToInt()} g carbs")
+                    append("${needG.roundToInt()}g carbs")
                     if (fromDrinkG >= 1.0) {
-                        append(" (drink gave ${fromDrinkG.roundToInt()} g)")
+                        append(" (drink ${fromDrinkG.roundToInt()}g)")
                     } else if (powerSeen) {
-                        append(" (${workKj.roundToInt()} kJ so far)")
+                        append(" · ${workKj.roundToInt()} kJ")
                     }
                 }
                 alert("eat", "Eat", detail, android.R.color.holo_orange_dark)
@@ -321,7 +321,7 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.9") {
 
         val hours = rideSec / 3600
         val minutes = (rideSec % 3600) / 60
-        val time = if (hours > 0) "$hours h $minutes min" else "$minutes min"
+        val time = if (hours > 0) String.format(Locale.US, "%dh%02dm", hours, minutes) else "${minutes}m"
         val carbs = (carbsEatenTotalG + carbsDrinkTotalG).roundToInt()
         val water = String.format(Locale.US, "%.1f", FuelState.targetMl / 1000.0)
 
@@ -336,13 +336,13 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.9") {
                 (PROTEIN_HARD_HIGH - PROTEIN_HARD_LOW)).coerceIn(0.0, 1.0)
             val perKg = byWork + PROTEIN_HARD_BONUS_G_PER_KG * hardness
             val grams = (weight * perKg).roundToInt().coerceIn(PROTEIN_MIN_G, PROTEIN_MAX_G)
-            "Protein after this ride: about $grams g"
+            "Protein: $grams g"
         } else {
-            "Set your weight to get a protein target"
+            "Set weight for protein"
         }
 
-        val work = if (powerSeen) "$time, ${workKj.roundToInt()} kJ" else time
-        val detail = "$work. Carbs $carbs g, water target $water L"
+        val work = if (powerSeen) "$time · ${workKj.roundToInt()} kJ" else time
+        val detail = "$work · ${carbs}g carbs · $water L"
 
         karoo.dispatch(
             SystemNotification(
