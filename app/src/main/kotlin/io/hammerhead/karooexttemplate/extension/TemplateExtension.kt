@@ -252,10 +252,12 @@ class TemplateExtension : KarooExtension("karoo-fuel", "0.9") {
             targetAtLastDrinkMl = FuelState.targetMl
             // Carbs that come with the drink (g per 500 ml in the settings; 0 = plain water)
             val drinkCarbs = ml * s.drinkCarbsG / 500.0
+            val totalMl = FuelState.targetMl.roundToInt()
             val detail = listOfNotNull(
+                "Total ${totalMl}ml",
                 if (drinkCarbs >= 1.0) "${drinkCarbs.roundToInt()}g" else null,
                 known?.let { "${it.roundToInt()}°C" },
-            ).joinToString(" · ").ifEmpty { null }
+            ).joinToString(" · ")
             alert("drink", "Drink ${ml}ml", detail, android.R.color.holo_blue_dark)
             beep(s, DRINK_BEEP)
 
